@@ -300,7 +300,8 @@ jobs:
           grep -q "rootfs.cpio.gz" "$LOG"
           grep -q "bzImage" "$LOG"
           # USB image: GPT with one ESP at sector 2048, name HAOSINSTALL.
-          grep -q 'start=2048' ci-logs/usb.sfdisk.txt
+          # sfdisk pads the numbers with spaces ("start=        2048,").
+          grep -qE 'start= +2048, size= +131072,' ci-logs/usb.sfdisk.txt
           grep -qi 'type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B' ci-logs/usb.sfdisk.txt
           grep -q 'name="HAOSINSTALL"' ci-logs/usb.sfdisk.txt
           # The FAT32 ESP inside the USB image carries the HAOSINSTALL label.

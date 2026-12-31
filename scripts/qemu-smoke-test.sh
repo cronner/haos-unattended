@@ -161,6 +161,31 @@ wait_result() { # dir log regex timeout-secs
 	done
 }
 
+# Waits for the kernel boot banner on the serial console. If the firmware or
+# GRUB hangs without booting the kernel, fails after the boot timeout instead
+# of waiting for the whole scenario timeout.
+wait_boot() { # dir log timeout-secs
+	local dir="$1" log="$2" timeout="$3"
+	local start=$SECONDS pid
+	while :; do
+		if [ -s "$log" ] && grep -q "Linux version" "$log"; then
+			return 0
+		fi
+		pid="$(cat "$dir/qemu.pid" 2>/dev/null || true)"
+		if [ -z "$pid" ] || ! kill -0 "$pid" 2>/dev/null; then
+			echo "qemu exited during boot before the kernel started; qemu output:" >&2
+			tail -n 20 "$dir/qemu.out" 2>/dev/null >&2 || true
+			return 1
+		fi
+		if [ $((SECONDS - start)) -ge "$timeout" ]; then
+			echo "no kernel boot banner on the serial console after ${timeout}s (firmware/GRUB did not boot the kernel)" >&2
+			tail -n 20 "$dir/qemu.out" 2>/dev/null >&2 || true
+			return 1
+		fi
+		sleep 2
+	done
+}
+
 # Dumps the GPT of a qcow2 disk as sfdisk script format (checks the layout
 # the installer wrote, independently of the installer's own verification).
 dump_disk_gpt() { # qcow2 raw-out sfdisk-out
@@ -189,6 +214,7 @@ scenario_two_disks_guard() {
 		-drive "if=none,id=d2,file=$dir/sdb.qcow2,format=qcow2" \
 		-device "ide-hd,drive=d2,bus=ahci.1,serial=HAOSSATA01" \
 		-netdev user,id=n0 -device virtio-net-pci,netdev=n0
+	wait_boot "$dir" "$log" 300
 	wait_result "$dir" "$log" "HAOS-INSTALLER: RESULT=FAILURE" "$TIMEOUT_GUARD"
 	stop_qemu "$dir"
 	grep -qF "2 eligible internal disks found" "$log"
@@ -215,6 +241,7 @@ scenario_nvme_virtio() {
 		-drive "if=none,id=nvm,file=$dir/nvme.qcow2,format=qcow2" \
 		-device "nvme,drive=nvm,serial=HAOSNVME01" \
 		-netdev user,id=n0 -device virtio-net-pci,netdev=n0
+	wait_boot "$dir" "$log" 300
 	wait_result "$dir" "$log" "HAOS-INSTALLER: RESULT=SUCCESS" "$TIMEOUT_ONLINE"
 	stop_qemu "$dir"
 	grep -qF "target (the only eligible internal disk): /dev/nvme0n1" "$log"
@@ -247,6 +274,7 @@ scenario_sata_e1000() {
 		-drive "if=none,id=d2,file=$dir/sdb.qcow2,format=qcow2" \
 		-device "ide-hd,drive=d2,bus=ahci.1,serial=HAOSSATA01" \
 		-netdev user,id=n0 -device e1000,netdev=n0
+	wait_boot "$dir" "$log" 300
 	wait_result "$dir" "$log" "HAOS-INSTALLER: RESULT=SUCCESS" "$TIMEOUT_ONLINE"
 	stop_qemu "$dir"
 	grep -qF "target (explicit --target): /dev/sda" "$log"
@@ -276,6 +304,7 @@ scenario_dry_run() {
 		-drive "if=none,id=nvm,file=$dir/nvme.qcow2,format=qcow2" \
 		-device "nvme,drive=nvm,serial=HAOSNVME01" \
 		-netdev user,id=n0 -device virtio-net-pci,netdev=n0
+	wait_boot "$dir" "$log" 300
 	wait_result "$dir" "$log" "HAOS-INSTALLER: RESULT=DRY-RUN-OK" "$TIMEOUT_ONLINE"
 	stop_qemu "$dir"
 	grep -qF "DRY RUN summary:" "$log"
