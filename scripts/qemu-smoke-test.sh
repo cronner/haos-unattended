@@ -62,7 +62,7 @@ for t in qemu-system-x86_64 qemu-img sfdisk; do need "$t"; done
 for f in bzImage rootfs.cpio.gz efi-part/EFI/BOOT/bootx64.efi; do
 	[ -f "$IMAGES/$f" ] || die "missing $IMAGES/$f (run scripts/build-buildroot.sh first)"
 done
-[ -x "$ROOT/scripts/make-media.sh" ] || die "scripts/make-media.sh is not executable"
+[ -f "$ROOT/scripts/make-media.sh" ] || die "missing $ROOT/scripts/make-media.sh"
 
 LOGS="$WORK/logs"
 mkdir -p "$WORK" "$LOGS"
@@ -114,7 +114,7 @@ create_disk() {
 
 build_media() { # dir kernel-args
 	local dir="$1" args="$2"
-	"$ROOT/scripts/make-media.sh" --images "$IMAGES" --out "$dir/media" --kernel-args "$args" \
+	bash "$ROOT/scripts/make-media.sh" --images "$IMAGES" --out "$dir/media" --kernel-args "$args" \
 		> "$dir/make-media.log" 2>&1 || { cat "$dir/make-media.log" >&2; die "make-media failed (see $dir/make-media.log)"; }
 }
 
