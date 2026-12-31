@@ -12,8 +12,10 @@
 #     firmwares refuse. The kernel and initramfs are in the ISO root instead
 #     (/boot/bzImage, /boot/rootfs.cpio.gz), where GRUB finds them with its
 #     built-in iso9660 module through `search --file`.
-#   * USB: a 64 MiB FAT32 ESP that carries EFI/BOOT/* and /boot/*, because a
-#     GPT USB stick has no ISO 9660 volume.
+#   * USB: a 64 MiB FAT32 ESP that carries EFI/BOOT/* and /boot/* (bzImage,
+#     rootfs.cpio.gz and grub.cfg), because a GPT USB stick has no ISO 9660
+#     volume. GRUB's embedded early config finds the boot volume via
+#     /boot/rootfs.cpio.gz and reads /boot/grub.cfg from it.
 #
 # Usage: scripts/make-media.sh [--images DIR] [--out DIR] [--kernel-args "ARGS"]
 #
@@ -124,13 +126,15 @@ xorriso -as mkisofs \
 	-o "$ISO" \
 	"$WORK/iso"
 
-# --- 4. USB EFI system partition: 64 MiB FAT32 with GRUB files and /boot/* ---
+# --- 4. USB EFI system partition: 64 MiB FAT32 with GRUB files and /boot/*
+#        (including /boot/grub.cfg: GRUB's early config points $prefix there) ---
 USB_ESP="$WORK/usb-esp.img"
 truncate -s $((ESP_USB_MIB * 1024 * 1024)) "$USB_ESP"
 mkfs.vfat -F 32 -s 1 -n HAOSINSTALL -i 48414f53 "$USB_ESP" >/dev/null
 mmd -i "$USB_ESP" ::/EFI ::/EFI/BOOT ::/boot
 mcopy -i "$USB_ESP" "$BOOTX64" ::/EFI/BOOT/BOOTX64.EFI
 mcopy -i "$USB_ESP" "$WORK/grub.cfg" ::/EFI/BOOT/grub.cfg
+mcopy -i "$USB_ESP" "$WORK/grub.cfg" ::/boot/grub.cfg
 mcopy -i "$USB_ESP" "$BZIMAGE" ::/boot/bzImage
 mcopy -i "$USB_ESP" "$INITRD" ::/boot/rootfs.cpio.gz
 

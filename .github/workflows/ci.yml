@@ -177,6 +177,10 @@ jobs:
             ls -l "$I/bzImage" "$I/rootfs.cpio.gz" "$I/efi-part/EFI/BOOT/bootx64.efi"
             file "$I/bzImage" "$I/rootfs.cpio.gz" "$I/efi-part/EFI/BOOT/bootx64.efi"
             gzip -t "$I/rootfs.cpio.gz"
+            # GRUB's embedded early config must be in the EFI image: it sets
+            # $prefix=($root)/boot after searching for /boot/rootfs.cpio.gz.
+            grep -a -q '/boot/rootfs.cpio.gz' "$I/efi-part/EFI/BOOT/bootx64.efi"
+            echo "bootx64.efi carries the embedded early config"
             # GNU cpio lists names without the leading "./" that the archive
             # was built from ("find . | cpio -o"), so accept both forms.
             gzip -dc "$I/rootfs.cpio.gz" | cpio -t 2>/dev/null | LC_ALL=C sort > build/initramfs.list
@@ -299,6 +303,9 @@ jobs:
           grep -q "Volume Id    : HAOSINSTALL" "$LOG"
           grep -q "rootfs.cpio.gz" "$LOG"
           grep -q "bzImage" "$LOG"
+          # GRUB's embedded early config loads the menu from /boot/grub.cfg on
+          # the ISO 9660 volume, so the ISO root must carry that file.
+          grep -q "/boot/grub.cfg" "$LOG"
           # USB image: GPT with one ESP at sector 2048, name HAOSINSTALL.
           # sfdisk pads the numbers with spaces ("start=        2048,").
           grep -qE 'start= +2048, size= +131072,' ci-logs/usb.sfdisk.txt

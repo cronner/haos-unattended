@@ -47,6 +47,10 @@ BR2_PACKAGE_HAOS_INSTALLER=y
 BR2_TARGET_GRUB2=y
 BR2_TARGET_GRUB2_X86_64_EFI=y
 BR2_TARGET_GRUB2_BUILTIN_MODULES_EFI="boot linux ext2 fat squash4 part_msdos part_gpt iso9660 normal efi_gop search search_fs_file probe echo test sleep reboot halt"
+# Early config embedded in bootx64.efi: finds the boot volume by
+# /boot/rootfs.cpio.gz and sets $prefix=($root)/boot, because the ISO's
+# El Torito ESP is not visible to GRUB as a separate disk or partition.
+BR2_TARGET_GRUB2_BUILTIN_CONFIG_EFI="$(BR2_EXTERNAL_HAOS_INSTALLER_PATH)/board/haos-installer/grub-early.cfg"
 
 # --- initramfs: gzip-compressed cpio, shared by the ISO and the USB image ---
 BR2_TARGET_ROOTFS_CPIO=y
