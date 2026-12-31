@@ -47,7 +47,7 @@ jobs:
           BIN=installer/target/x86_64-unknown-linux-musl/release/haos-installer
           file "$BIN" | tee -a ci-logs/build-rust.log
           file "$BIN" > ci-logs/file-bin.txt
-          grep -q "statically linked" ci-logs/file-bin.txt
+          grep -qE "statically linked|static-pie linked" ci-logs/file-bin.txt
           readelf -l "$BIN" > ci-logs/readelf-bin.txt
           if grep -q INTERP ci-logs/readelf-bin.txt; then
             echo "error: the binary requests a dynamic loader" >&2
@@ -185,7 +185,7 @@ jobs:
             gzip -dc "$OLDPWD/$I/rootfs.cpio.gz" | cpio -id --quiet './usr/bin/haos-installer'
             file usr/bin/haos-installer
             file usr/bin/haos-installer > ../file-installer-in-rootfs.txt
-            grep -q "statically linked" ../file-installer-in-rootfs.txt
+            grep -qE "statically linked|static-pie linked" ../file-installer-in-rootfs.txt
           } 2>&1 | tee ci-logs/buildroot-artifacts.log
           # Kernel options the installer depends on must be built in (no modules).
           KCFG=""
