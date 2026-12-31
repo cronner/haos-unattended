@@ -1,0 +1,13 @@
+TLS certificate roots for haos-installer
+========================================
+
+The installer does not use /etc/ssl/certs. Its TLS stack (rustls) validates
+the HTTPS connections to version.home-assistant.io, api.github.com and
+github.com against the Mozilla root store compiled into the binary through
+the webpki-roots crate (see installer/Cargo.toml). The root store is part of
+the binary, so there is no certificate file to keep in the initramfs and
+nothing on disk that a local attacker could replace before the download.
+
+The clock must be correct before TLS can work: the installer synchronises it
+over SNTP, with the Date header of a plain HTTP request as fallback, before
+it opens any HTTPS connection.

@@ -1,0 +1,1 @@
+source "$BR2_EXTERNAL_HAOS_INSTALLER_PATH/package/haos-installer/Config.in"

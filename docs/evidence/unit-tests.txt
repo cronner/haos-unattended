@@ -1,0 +1,115 @@
+# haos-installer unit test output (host: x86_64-pc-windows-msvc rustc 1.101.0)
+# captured: 2026-12-30T22:39:40Z on Windows (Git Bash) with cargo test
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.33s
+     Running unittests src\main.rs (target\debug\build\haos-installer/c201ba81fc0c6098\out\haos_installer-c201ba81fc0c6098.exe)
+
+running 90 tests
+test cli::tests::cmdline_target_used_when_argv_has_none ... ok
+test cli::tests::argv_wins_over_cmdline ... ok
+test cli::tests::kernel_command_line_ignores_other_parameters ... ok
+test cli::tests::parses_equals_form ... ok
+test cli::tests::parses_flags_and_values ... ok
+test cli::tests::parses_kernel_command_line ... ok
+test cli::tests::rejects_unknown_and_incomplete_arguments ... ok
+[22:39:40] no file
+test console::tests::works_without_a_log_file ... ok
+test disk::tests::boot_disk_is_always_excluded ... ok
+test disk::tests::describe_and_partition_summary_are_human_readable ... ok
+test disk::tests::existing_haos_requires_reinstall ... ok
+banner
+[22:39:40] hello
+[22:39:40] WARNING: careful
+[22:39:40] ERROR: broken
+test disk::tests::explicit_target_may_be_a_virtual_device_but_boot_guard_remains ... ok
+test disk::tests::explicit_target_resolves_multi_disk_ambiguity ... ok
+test disk::tests::other_partitions_do_not_count_as_haos ... ok
+test disk::tests::removable_and_usb_disks_are_not_candidates ... ok
+test disk::tests::removable_only_machine_has_no_candidate ... ok
+test disk::tests::single_internal_disk_is_selected_automatically ... ok
+test disk::tests::too_small_disks_are_rejected_with_a_specific_message ... ok
+test disk::tests::two_eligible_disks_abort_and_list_both ... ok
+test disk::tests::unknown_explicit_target_is_an_error ... ok
+test disk::tests::virtual_and_disklike_devices_are_excluded ... ok
+test diskio::tests::constants_are_sane ... ok
+test diskio::tests::wipe_edges_rejects_non_linux_without_touching_anything ... ok
+test download::tests::content_type_whitelist ... ok
+test download::tests::hex_formatting ... ok
+test download::tests::parses_content_range ... ok
+test download::tests::parses_sha256_sidecars ... ok
+test console::tests::writes_to_log_file_and_reads_it_back ... ok
+test download::tests::reports_http_404_without_retrying ... ok
+test download::tests::rejects_html_error_pages_before_writing ... ok
+test efi::tests::builds_new_boot_order ... ok
+test efi::tests::finds_haos_entries ... ok
+test efi::tests::ignores_non_boot_lines ... ok
+test efi::tests::matches_entries_by_partuuid ... ok
+test efi::tests::parses_entries_and_order ... ok
+test fat::tests::ignores_non_fat_and_blank_sectors ... ok
+[22:39:40] WARNING: download attempt 1/5 interrupted: connection lost after 100000 bytes: response body closed before all bytes were read (partial file kept for resume)
+test fat::tests::ignores_other_labels ... ok
+test fat::tests::reads_fat16_label ... ok
+test fat::tests::reads_fat32_label ... ok
+test gpt::tests::crc32_matches_known_vector ... ok
+test gpt::tests::guid_formatting_matches_linux_partuuid_relation ... ok
+test gpt::tests::empty_slots_do_not_shift_partition_numbers ... ok
+test gpt::tests::parses_a_valid_gpt ... ok
+test gpt::tests::rejects_missing_signature_and_corruption ... ok
+test image::tests::classifies_image_names ... ok
+test gpt::tests::truncation_is_an_error ... ok
+test gpt::tests::recognises_haos_and_non_haos_layouts ... ok
+[22:39:40] verifying image before writing: C:\Users\cronner\AppData\Local\Temp\haos-image-test-6688\corrupt\bad.img.xz (0 MiB compressed); decoding xz stream and checking its checksums...
+[22:39:40] verifying image before writing: C:\Users\cronner\AppData\Local\Temp\haos-image-test-6688\corrupt\trunc.img.xz (0 MiB compressed); decoding xz stream and checking its checksums...
+test image::tests::corrupted_and_truncated_xz_are_rejected ... ok
+test network::tests::parses_default_gateway ... ok
+test network::tests::parses_ip_addr_output ... ok
+test network::tests::parses_resolv_conf ... ok
+test network::tests::wired_candidate_filter ... ok
+[22:39:40] verifying image before writing: C:\Users\cronner\AppData\Local\Temp\haos-image-test-6688\not-haos\other.img.xz (0 MiB compressed); decoding xz stream and checking its checksums...
+[22:39:40] verifying image before writing: C:\Users\cronner\AppData\Local\Temp\haos-image-test-6688\inspect\haos_generic-x86-64-99.0.img.xz (0 MiB compressed); decoding xz stream and checking its checksums...
+test offline::tests::extracts_and_verifies_the_payload ... ok
+test offline::tests::header_layout_matches_the_windows_tool ... ok
+test offline::tests::parses_a_valid_header ... ok
+test offline::tests::picks_the_offline_partition_by_name ... ok
+[22:39:40] verifying image before writing: C:\Users\cronner\AppData\Local\Temp\haos-image-test-6688\not-haos\zeros.img.xz (0 MiB compressed); decoding xz stream and checking its checksums...
+[22:39:40] image verified: 3 MiB raw in 0.1 s, xz checksums OK; sha256(xz)=4c8e97f1996ad1b0a3c1fe28a091603b271f49b338e6586123888f95cd5165a5 sha256(raw)=2beb3d4c8070f9ec3b9495d3e9bc32b5e91f1059be5bdf905635ace56ff8585b
+[22:39:40] image partition layout (2 partitions): #1 hassos-boot (0.00 GB), #2 hassos-data (0.00 GB)
+test offline::tests::rejects_a_damaged_payload_and_removes_the_output ... ok
+test image::tests::rejects_valid_xz_that_is_not_a_haos_image ... ok
+test offline::tests::rejects_bad_headers ... ok
+test release::tests::accepts_stable_github_release_with_asset ... ok
+test release::tests::builds_official_urls ... ok
+test release::tests::reads_stable_channel_board_not_homeassistant ... ok
+test release::tests::rejects_invalid_stable_version ... ok
+test release::tests::rejects_malformed_json ... ok
+test release::tests::rejects_non_version_tags_and_missing_prerelease_flag ... ok
+test release::tests::rejects_prerelease_draft_and_tag_only_releases ... ok
+test release::tests::rejects_wrong_channel_and_missing_board ... ok
+test release::tests::selection_prefers_stable_then_falls_back ... ok
+test release::tests::validates_versions ... ok
+test sysblock::tests::cmdline_partuuid_extraction ... ok
+test sysblock::tests::partition_names_follow_kernel_rules ... ok
+test sysblock::tests::partuuid_normalisation ... ok
+test sysblock::tests::uevent_parsing ... ok
+test sysblock::tests::virtual_device_names ... ok
+test time_sync::tests::ntp_epoch_offset_is_correct ... ok
+test time_sync::tests::parses_a_valid_reply ... ok
+test time_sync::tests::rejects_invalid_replies ... ok
+test time_sync::tests::request_packet_is_a_v3_client_request ... ok
+test timeutil::tests::formats_known_epoch_values ... ok
+test timeutil::tests::handles_leap_days ... ok
+test timeutil::tests::parses_http_date ... ok
+test timeutil::tests::plausibility_window ... ok
+test timeutil::tests::round_trips_many_dates ... ok
+test verify::tests::accepts_matching_partitions_with_or_without_names ... ok
+test verify::tests::compares_gpt_layout ... ok
+test verify::tests::rejects_missing_partition_or_wrong_count ... ok
+test verify::tests::rejects_wrong_partition_name_and_number ... ok
+test offline::tests::rejects_a_short_partition ... ok
+test image::tests::inspects_rejects_and_streams_a_test_image ... ok
+[22:39:42] download: resuming at 0 of 0 MiB
+[22:39:42] download: complete, 0 MiB in 0.0 s
+test download::tests::resumes_an_interrupted_download_with_range ... ok
+
+test result: ok. 90 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.08s
+

@@ -1,0 +1,8 @@
+# Host build check (NOT the deliverable: the deliverable is the static x86_64-unknown-linux-musl binary built by CI)
+# captured: 2026-12-30T20:23:43Z on host: x86_64-pc-windows-msvc with cargo build --release
+
+   Compiling haos-installer v0.1.0 (C:\Users\cronner\Documents\freebuff\haos-unattended\installer)
+    Finished `release` profile [optimized] target(s) in 19.51s
+
+# Linux-target type check of the syscall-heavy modules (console, disk, diskio, efi, fat, gpt, network, sysblock, timeutil)
+# via a temporary crate compiled with cargo check --target x86_64-unknown-linux-musl (exit 0)

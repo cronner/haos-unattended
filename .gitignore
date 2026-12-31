@@ -1,0 +1,20 @@
+# Build output
+/build/
+/dist/
+/ci-logs/
+/installer/target/
+/windows/target/
+
+# Local media and test artifacts
+*.iso
+*.img
+*.img.xz
+*.qcow2
+*.log
+
+# Editors and OS files
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/

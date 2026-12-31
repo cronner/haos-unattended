@@ -1,0 +1,10 @@
+# SHA256 of the Linux 6.18.33 tarball (kernel.org sha256sums.asc, as carried
+# by Buildroot 2026.02.3 in linux/from-6.17/linux.hash).
+#
+# Buildroot's download check for a custom kernel version looks for
+# <pkgdir>/<version>/<pkg>.hash, <pkgdir>/<pkg>.hash and, for each directory
+# in BR2_GLOBAL_PATCH_DIR, <dir>/<pkg>/<version>/<pkg>.hash or
+# <dir>/<pkg>/<pkg>.hash. It does not look into linux/from-6.17/, so this
+# file (found through BR2_GLOBAL_PATCH_DIR) is what makes the hash check
+# effective with BR2_DOWNLOAD_FORCE_CHECK_HASHES=y.
+sha256  6f16ff302599f6fe34742890322cf0775703105fbd8767449682fca6af0fb782  linux-6.18.33.tar.xz

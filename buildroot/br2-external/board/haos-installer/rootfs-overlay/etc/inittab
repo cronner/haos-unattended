@@ -1,0 +1,9 @@
+# /etc/inittab - BusyBox init for the haos-installer initramfs.
+#
+# There is no login prompt and no shell: the installer starts on the primary
+# console (/dev/console, the kernel console= devices) and owns it until the
+# machine reboots. On failure it stays on the console with the log on screen.
+::sysinit:/etc/init.d/rcS
+::once:/usr/bin/haos-installer
+::ctrlaltdel:/sbin/reboot
+::restart:/sbin/init

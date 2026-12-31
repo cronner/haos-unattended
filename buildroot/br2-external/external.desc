@@ -1,0 +1,2 @@
+name: HAOS_INSTALLER
+desc: Unattended Home Assistant OS installer for x86-64 (Buildroot initramfs)

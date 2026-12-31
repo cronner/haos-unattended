@@ -1,0 +1,33 @@
+[package]
+name = "haos-installer"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT"
+description = "Unattended Home Assistant OS installer for x86-64 (Buildroot initramfs)"
+publish = false
+
+[[bin]]
+name = "haos-installer"
+path = "src/main.rs"
+
+[dependencies]
+# Pure Rust, works on every host: used by the unit tests on any platform.
+serde_json = "1"
+sha2 = "0.10"
+
+# The HTTP client and the XZ decoder compile on every host (C code is built by
+# the `cc` crate), but only run on Linux. Keeping them unconditional lets the
+# host test-suite cover the download-resume and xz logic too.
+ureq = { version = "2.12", default-features = false, features = ["tls"] }
+xz2 = "0.1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[profile.release]
+opt-level = 2
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

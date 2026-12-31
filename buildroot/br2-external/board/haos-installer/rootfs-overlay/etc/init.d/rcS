@@ -1,0 +1,40 @@
+#!/bin/sh
+# rcS - early setup for the haos-installer initramfs.
+# BusyBox init runs this as the sysinit action, before /usr/bin/haos-installer.
+
+PATH=/sbin:/usr/sbin:/bin:/usr/bin
+export PATH
+
+# The installer prints its own progress; keep kernel noise off the console.
+echo "1 4 1 7" > /proc/sys/kernel/printk 2>/dev/null
+
+is_mounted() {
+	grep -q " $1 " /proc/mounts 2>/dev/null
+}
+
+# The initramfs is unpacked into the root filesystem. Mount the pseudo
+# filesystems the installer needs (sysfs for disks, devtmpfs for nodes).
+mount -t proc proc /proc 2>/dev/null
+is_mounted /sys || mount -t sysfs sysfs /sys 2>/dev/null
+mkdir -p /dev /proc /sys /run /tmp /dev/pts /dev/shm
+is_mounted /dev || mount -t devtmpfs devtmpfs /dev 2>/dev/null
+mdev -s 2>/dev/null
+is_mounted /dev/pts || mount -t devpts devpts /dev/pts 2>/dev/null
+is_mounted /dev/shm || mount -t tmpfs -o mode=1777 tmpfs /dev/shm 2>/dev/null
+is_mounted /run || mount -t tmpfs -o mode=0755 tmpfs /run 2>/dev/null
+
+# The staged image (if any) and the log live in RAM and vanish on reset.
+rm -rf /var/log 2>/dev/null
+mkdir -p /tmp/log
+ln -s /tmp/log /var/log 2>/dev/null || true
+
+# udhcpc appends nameservers here.
+[ -e /etc/resolv.conf ] || : > /etc/resolv.conf
+
+# UEFI variables for efibootmgr after a verified write (best effort).
+if [ -d /sys/firmware/efi ]; then
+	mkdir -p /sys/firmware/efi/efivars
+	mount -t efivarfs efivarfs /sys/firmware/efi/efivars 2>/dev/null || true
+fi
+
+hostname haos-installer 2>/dev/null || true

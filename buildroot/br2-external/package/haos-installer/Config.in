@@ -1,0 +1,9 @@
+config BR2_PACKAGE_HAOS_INSTALLER
+	bool "haos-installer"
+	depends on BR2_x86_64
+	help
+	  Unattended Home Assistant OS installer for x86-64.
+
+	  A single static Rust binary (x86_64-unknown-linux-musl) that runs
+	  as init from the initramfs. It is built outside Buildroot by
+	  scripts/build-rust.sh; this package only installs the binary.

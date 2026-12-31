@@ -1,0 +1,8 @@
+# SHA256 of the Linux 6.18.33 tarball (kernel.org sha256sums.asc, as carried
+# by Buildroot 2026.02.3 in linux/from-6.17/linux.hash).
+#
+# BR2_KERNEL_HEADERS_AS_KERNEL=y makes the linux-headers package download the
+# kernel 6.18.33 tarball under the package name linux-headers, so the hash
+# line below must name the tarball (linux-6.18.33.tar.xz), not the package.
+# This file in BR2_GLOBAL_PATCH_DIR is what makes the hash check effective.
+sha256  6f16ff302599f6fe34742890322cf0775703105fbd8767449682fca6af0fb782  linux-6.18.33.tar.xz

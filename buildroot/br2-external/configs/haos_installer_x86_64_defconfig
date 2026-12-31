@@ -1,0 +1,57 @@
+# haos-installer: minimal x86-64 UEFI initramfs that installs Home Assistant
+# OS unattended. Built with Buildroot 2026.02 LTS. See README.md.
+
+# --- architecture: baseline x86-64 (runs on every x86-64 CPU) ---
+BR2_x86_64=y
+BR2_x86_x86_64=y
+
+# --- toolchain: Buildroot internal musl; kernel headers from the kernel ---
+BR2_TOOLCHAIN_BUILDROOT_MUSL=y
+BR2_KERNEL_HEADERS_AS_KERNEL=y
+BR2_PACKAGE_HOST_LINUX_HEADERS_CUSTOM_6_18=y
+
+# --- system: BusyBox init + mdev, no getty (the installer owns the console) ---
+BR2_INIT_BUSYBOX=y
+BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_MDEV=y
+BR2_SYSTEM_BIN_SH_BUSYBOX=y
+BR2_TARGET_GENERIC_HOSTNAME="haos-installer"
+BR2_TARGET_GENERIC_ISSUE="Home Assistant OS unattended installer"
+# BR2_TARGET_GENERIC_GETTY is not set
+
+# --- root filesystem: initramfs + overlay (inittab, rcS, udhcpc hook) ---
+BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_HAOS_INSTALLER_PATH)/board/haos-installer/rootfs-overlay"
+
+# --- Linux 6.18 LTS: x86_64_defconfig + our fragment (no modules) ---
+# The patches dir holds the hash files for the custom kernel version
+# (linux/linux.hash, linux-headers/linux-headers.hash); Buildroot's download
+# check does not look into linux/from-6.17/linux.hash on its own.
+BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_HAOS_INSTALLER_PATH)/board/haos-installer/patches"
+BR2_LINUX_KERNEL=y
+BR2_LINUX_KERNEL_CUSTOM_VERSION=y
+BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="6.18.33"
+BR2_LINUX_KERNEL_USE_DEFCONFIG=y
+BR2_LINUX_KERNEL_DEFCONFIG="x86_64"
+BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$(BR2_EXTERNAL_HAOS_INSTALLER_PATH)/board/haos-installer/kernel.config"
+BR2_LINUX_KERNEL_NEEDS_HOST_LIBELF=y
+
+# --- wired NIC firmware only (Realtek) + efibootmgr for the UEFI boot order ---
+BR2_PACKAGE_LINUX_FIRMWARE=y
+BR2_PACKAGE_LINUX_FIRMWARE_RTL_8169=y
+BR2_PACKAGE_LINUX_FIRMWARE_RTL_815X=y
+BR2_PACKAGE_EFIBOOTMGR=y
+
+# --- the installer itself: prebuilt static musl binary ---
+BR2_PACKAGE_HAOS_INSTALLER=y
+
+# --- UEFI bootloader: GRUB 2.12, x86-64 EFI only (no legacy BIOS) ---
+BR2_TARGET_GRUB2=y
+BR2_TARGET_GRUB2_X86_64_EFI=y
+BR2_TARGET_GRUB2_BUILTIN_MODULES_EFI="boot linux ext2 fat squash4 part_msdos part_gpt iso9660 normal efi_gop search search_fs_file probe echo test sleep reboot halt"
+
+# --- initramfs: gzip-compressed cpio, shared by the ISO and the USB image ---
+BR2_TARGET_ROOTFS_CPIO=y
+BR2_TARGET_ROOTFS_CPIO_GZIP=y
+# BR2_TARGET_ROOTFS_TAR is not set
+
+# Every download must match a known hash (all packages use tree hashes).
+BR2_DOWNLOAD_FORCE_CHECK_HASHES=y

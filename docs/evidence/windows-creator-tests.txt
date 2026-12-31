@@ -1,0 +1,72 @@
+   Compiling haos-unattended-creator v0.1.0 (C:\Users\cronner\Documents\freebuff\haos-unattended\windows)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.31s
+     Running unittests src\lib.rs (target\debug\build\haos-unattended-creator/edc0bee1b56ea190\out\haos_creator-edc0bee1b56ea190.exe)
+
+running 52 tests
+test drives::tests::parses_a_storage_device_descriptor ... ok
+test drives::tests::parses_disk_extents ... ok
+test drives::tests::parses_geometry_ex_size ... ok
+test drives::tests::drive_text_matches_the_drive_card ... ok
+test drives::tests::parses_length_info ... ok
+test drives::tests::parses_real_volume_disk_extents_bytes ... ok
+test drives::tests::rejects_short_descriptors ... ok
+test drives::tests::same_stick_compares_more_than_the_disk_number ... ok
+test drives::tests::system_disk_is_excluded_by_letter_even_without_the_extent_lookup ... ok
+test image::tests::esp_guid_matches_the_uuid_string ... ok
+test icon::tests::icon_has_the_expected_size_and_a_blue_tile ... ok
+test image::tests::accepts_a_fat16_esp_in_a_gpt_disk ... ok
+test image::tests::accepts_the_usb_image_layout ... ok
+test image::tests::rejects_a_non_fat_partition ... ok
+test image::tests::rejects_a_truncated_file ... ok
+test image::tests::rejects_a_wrong_partition_name ... ok
+test image::tests::rejects_a_wrong_fat_label ... ok
+test offline::tests::builds_primary_and_backup_gpt_with_the_offline_entry ... ok
+test image::tests::rejects_files_without_a_gpt ... ok
+test offline::tests::crc32_matches_the_standard_vector ... ok
+test image::tests::rejects_the_iso_with_a_helpful_message ... ok
+test offline::tests::header_layout_matches_the_installer ... ok
+test offline::tests::header_round_trips_and_rejects_bad_input ... ok
+test offline::tests::plans_the_partition_after_the_efi_system_partition ... ok
+test offline::tests::refuses_a_stick_that_is_too_small ... ok
+test source::tests::builds_the_home_assistant_image_name_and_url ... ok
+test offline::tests::refuses_an_image_with_a_full_partition_table ... ok
+test source::tests::parses_home_assistant_image_file_names ... ok
+test source::tests::parses_the_home_assistant_stable_channel ... ok
+test source::tests::reads_the_checksum_for_the_usb_image ... ok
+test source::tests::refuses_a_release_without_the_usb_image ... ok
+test image::tests::rejects_a_wrong_partition_type ... ok
+test source::tests::refuses_a_response_without_a_tag ... ok
+test source::tests::refuses_pre_releases_and_drafts ... ok
+test source::tests::selects_the_usb_image_and_checksums ... ok
+test util::tests::formats_drive_sizes_in_decimal_units ... ok
+test util::tests::formats_image_progress_in_mib ... ok
+test util::tests::hex_round_trip ... ok
+test util::tests::parses_sha256sums_with_windows_line_endings_and_bom ... ok
+test util::tests::quotes_arguments_for_a_restart ... ok
+test writer::tests::fails_on_a_read_back_mismatch ... ok
+test writer::tests::fails_on_a_short_image ... ok
+test writer::tests::fails_on_an_early_read_back ... ok
+test offline::tests::reads_the_gpt_of_an_image_file ... ok
+test widgets::tests::button_sizes_are_positive_and_scale_with_the_label ... ok
+test source::tests::loads_a_local_home_assistant_image_and_rejects_others ... ok
+test writer::tests::file_target_round_trips_through_win32_with_unbuffered_read ... ok
+test writer::tests::offline_write_detects_a_read_back_mismatch ... ok
+test writer::tests::writes_pads_verifies_and_reports_progress ... ok
+test writer::tests::offline_write_refuses_a_payload_with_the_wrong_hash ... ok
+test writer::tests::offline_write_places_gpt_and_payload_and_verifies ... ok
+test writer::tests::uses_several_chunks_for_a_large_image ... ok
+
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.93s
+
+     Running unittests src\main.rs (target\debug\build\haos-unattended-creator/dc4ebe4fd32cdd90\out\haos_unattended_creator-dc4ebe4fd32cdd90.exe)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests haos_creator
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

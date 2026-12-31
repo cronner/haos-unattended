@@ -1,0 +1,16 @@
+# Shell scripts and overlay files must keep LF line endings on every host.
+*.sh text eol=lf
+*.rs text eol=lf
+*.toml text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.md text eol=lf
+*.cfg text eol=lf
+*.config text eol=lf
+*.mk text eol=lf
+*.desc text eol=lf
+Config.in text eol=lf
+*inittab text eol=lf
+rcS text eol=lf
+default.script text eol=lf
+*_defconfig text eol=lf

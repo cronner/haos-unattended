@@ -1,0 +1,39 @@
+#!/bin/sh
+# udhcpc hook for haos-installer: sets the IPv4 address, the default route and
+# the nameservers from the DHCP lease. Only wired Ethernet is ever used;
+# the installer starts udhcpc with -n -q -t N -T 4 so it never blocks forever.
+
+PATH=/sbin:/usr/sbin:/bin:/usr/bin
+export PATH
+
+RESOLV_CONF=/etc/resolv.conf
+[ -e "$RESOLV_CONF" ] || : > "$RESOLV_CONF"
+
+case "$1" in
+deconfig)
+	ifconfig "$interface" 0.0.0.0 2>/dev/null
+	;;
+renew|bound)
+	ifconfig "$interface" "$ip" netmask "${subnet:-255.255.255.0}" up 2>/dev/null
+	if [ -n "$router" ]; then
+		# Drop old default routes on this interface, then add the first router
+		# of the lease that the kernel accepts.
+		while route del default dev "$interface" 2>/dev/null; do :; done
+		for r in $router; do
+			if route add default gw "$r" dev "$interface" 2>/dev/null; then
+				break
+			fi
+		done
+	fi
+	tmp="$RESOLV_CONF.$$"
+	grep -v " # $interface\$" "$RESOLV_CONF" > "$tmp" 2>/dev/null || : > "$tmp"
+	for d in $dns; do
+		echo "nameserver $d # $interface" >> "$tmp"
+	done
+	if [ -n "$domain" ]; then
+		echo "search $domain # $interface" >> "$tmp"
+	fi
+	mv "$tmp" "$RESOLV_CONF"
+	;;
+esac
+exit 0

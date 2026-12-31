@@ -1,0 +1,184 @@
+Windows creator tool: CLI checks and window checks on the development host
+Host: Windows 11 x86-64, Git Bash, Rust 1.101.0 (x86_64-pc-windows-msvc), 2026-12-30
+Binary: windows/target/debug/haos-unattended-creator.exe (debug build, console output attached)
+The synthetic image is an 18 MiB file made with a GPT, one ESP (type C12A7328-..., name HAOSINSTALL,
+start sector 2048, 32768 sectors) and a FAT32 boot sector with label HAOSINSTALL. It is the same
+layout the unit tests in src/image.rs build. No real USB stick was attached in this 2026-12-30
+session; the 2026-12-31 real-stick session is at the end of this file.
+
+$ haos-unattended-creator --version
+haos-unattended-creator 0.1.0
+exit code: 0
+
+$ haos-unattended-creator --help
+haos-unattended-creator - create the unattended Home Assistant OS installer USB stick
+
+USAGE:
+  haos-unattended-creator [OPTIONS]
+
+Without options the window opens: Welcome -> Image -> USB stick -> Write.
+
+OPTIONS:
+  --repo <owner/name>    GitHub repository for "Download the latest image"
+                         (default: cronner/haos-unattended, or $HAOS_CREATOR_REPO)
+  --image <file>         Start with this image file (used when the tool restarts
+                         itself as administrator)
+  --disk <number>        Select this USB disk number (used with --image when the
+                         tool restarts itself as administrator)
+  --haos <file>          Home Assistant OS image for the offline installer
+                         (used with --image when the tool restarts itself as
+                         administrator)
+  --list-drives          List the USB sticks this tool would offer, then exit
+  --check-image <file>   Validate an installer USB image (haos-installer-x86_64-usb.img)
+  --self-test            Write and verify a test pattern through the Win32 disk
+                         code path (uses a temporary file, no disk is touched)
+  -h, --help             Show this help
+  -V, --version          Show the version
+
+The stick must carry haos-installer-x86_64-usb.img (the unattended installer
+built by the Buildroot tree in this repository). The .iso is for virtual
+machines and is not accepted here.
+exit code: 0
+
+$ haos-unattended-creator --list-drives
+No USB stick found.
+USB sticks found: 0. Administrator: no
+exit code: 0
+
+$ haos-unattended-creator --self-test
+self-test OK: wrote 5244114 bytes in 330 ms, read-back hash matches (last stage: Some(Done))
+sha256: 7c6497a28d4d2c343f27410b0206a52f7f4d8d75111cbbadb2fc640020a3b028
+exit code: 0
+
+$ haos-unattended-creator --check-image <synthetic USB image>
+OK: C:/Users/cronner/AppData/Local/Temp/haos-synth-usb.img (18.0 MiB)
+EFI system partition at sector 2048: 32768 sectors, FAT32
+sha256: 73db640ae9ce1298993d4ea9b948c683891710f21b0b9510e0a70531bbb33e35
+exit code: 0
+
+$ haos-unattended-creator --check-image <small file with ISO magic CD001 at 32769>
+error: This is an ISO file. Choose haos-installer-x86_64-usb.img, not the .iso. The ISO is for a virtual machine; the USB image is for a stick.
+exit code: 1
+
+$ haos-unattended-creator --check-image <missing file>
+error: cannot open C:/Users/cronner/AppData/Local/Temp/no-such-file.img: The system cannot find the file specified. (os error 2)
+exit code: 1
+
+Offline installer option (window checks with the release exe, 2026-12-30):
+* Choose the image shows three option cards: "Download the latest image", "Use an image file on this
+  PC", and "Offline installer (Home Assistant OS on the stick)" ("Downloads Home Assistant OS too,
+  so the PC that installs needs no network. About 0.5 GB extra."). All three fit in the 980x740 window.
+* Clicking the offline card starts the download worker: the card shows "Checking the latest release
+  on GitHub..." with a progress bar. With the default repository (no release yet) it ends with the
+  error notice "The download failed - Not found (HTTP 404):
+  https://api.github.com/repos/cronner/haos-unattended/releases/latest. Has a release been published yet?"
+  below the cards.
+* Hand-off used by "Restart as administrator" with the offline option:
+  - --image <synthetic image> --haos <missing file> --disk 0 stayed on "Choose the image" and showed
+    "That file can't be used - .../no-such-haos.img.xz is not a Home Assistant OS image for
+    generic-x86-64 (the file name must be haos_generic-x86-64-<version>.img.xz)." The tool did not
+    continue to the Write step without the offline image.
+  - --image <synthetic image> --haos <fake haos_generic-x86-64-99.1.img.xz (1 MiB, xz header)> --disk 0
+    accepted the offline image and moved past the Image step (marked done) to "Choose the USB stick"
+    (no stick attached, disk 0 not present).
+* The centered subtitles on the Welcome, Choose the image and Choose the USB stick screens were
+  re-checked after the paragraph alignment fix.
+Not seen in the window (no USB stick attached): the Write screen with the extra "HOME ASSISTANT OS"
+row, the offline progress stages, and the Done text for an offline stick.
+(Superseded by the 2026-12-31 real-stick section below, where these screens were seen.)
+
+Real upstream endpoints checked on 2026-12-30 with curl:
+  https://version.home-assistant.io/stable.json -> "channel": "stable", "hassos": { "ova": "18.4", ... }
+  https://github.com/home-assistant/operating-system/releases/download/18.4/haos_generic-x86-64-18.4.img.xz
+  -> HTTP 302 then HTTP 200, Content-Length: 538830908
+The creator tool's own download of that file was not run (the tool stops at the missing project
+release before it reaches the Home Assistant OS download).
+
+Real USB stick test (2026-12-31, Windows 11 host, release exe):
+Stick: SanDisk Cruzer Force, 8,004,304,896 bytes (~7.46 GiB), disk 2, USB, MBR with one FAT32
+volume "BIOS" (E:) before the test. System disk is disk 1 (INTEL SSDPEKKW128G8 NVMe, boot/system);
+disk 0 is a Samsung SSD 850 EVO 250GB.
+
+Bug found and fixed before the write:
+* `--list-drives` (non-elevated) first reported "No USB stick found. USB sticks found: 0."
+  although the stick was attached. IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS returns
+  NumberOfDiskExtents (4 bytes), 4 bytes padding, then DISK_EXTENT[24] whose DiskNumber is at
+  offset 0; the parser read the disk number at offset 4 (the padding), so every volume mapped to
+  disk 0 and the real USB disk was skipped. Captured bytes for E::
+  01 00 00 00 00 00 00 00 02 00 00 00 00 00 00 00 00 00 10 00 00 00 00 00 00 90 07 dd 01 00 00 00
+  -> disk 2, start 0x100000, length 0x1DD079000. Fixed parser (offset 8 + i*24) + unit test.
+  After the fix, non-elevated (before the geometry-size fallback was added, the size came from the
+  FAT32 volume, 7,986,450,432 bytes; the final binary reports the whole-disk size 8,004,304,896 for
+  this stick):
+  $ haos-unattended-creator --list-drives
+disk 2: SanDisk Cruzer Force | USB · E: | 7986450432 bytes (8 GB) | removable=true
+USB sticks found: 1. Administrator: no
+* After the write the stick has no drive letter. IOCTL_DISK_GET_LENGTH_INFO fails with access
+  denied without admin rights, so the tool showed no stick again. IOCTL_DISK_GET_DRIVE_GEOMETRY_EX
+  works on the same zero-access handle and returns DiskSize 8,004,304,896 at offset 24; added as
+  size fallback (unit-tested with bytes captured from the stick). After that, non-elevated:
+  $ haos-unattended-creator --list-drives
+disk 2: SanDisk Cruzer Force | USB · No drive letter | 8004304896 bytes (8 GB) | removable=true
+USB sticks found: 1. Administrator: no
+
+Test assets (both removed afterwards):
+* Synthetic installer image C:/Users/cronner/AppData/Local/Temp/haos-synth-usb.img, 18 MiB
+  (18,874,368 bytes), GPT with valid primary header/entries CRC32, one ESP (type C12A7328-...,
+  unique 22222222-..., sectors 2048..34815, name HAOSINSTALL), protective MBR, FAT32 boot sector
+  with label HAOSINSTALL. sha256 6288edfdf0c82e99f6f45b7a6777222f84c8af5af34a9ba64a40a09659500401.
+* Real Home Assistant OS 18.4 image downloaded with curl to
+  C:/Users/cronner/AppData/Local/Temp/haos-real/haos_generic-x86-64-18.4.img.xz, 538,830,908 bytes,
+  starts with xz magic FD 37 7A 58 5A 00, sha256
+  6923ed7407511dc37119a00199575411d93f144fe83f276e7b595fe04acb561c. This file was NOT
+downloaded by the tool (its own download stops at the missing project release); it was passed
+through --haos as the administrator-restart hand-off does.
+
+Start (elevated via Start-Process with the same arguments the Restart button passes):
+  haos-unattended-creator.exe --image .../haos-synth-usb.img --haos .../haos_generic-x86-64-18.4.img.xz --disk 2
+Window checks (release exe, real mouse clicks on the elevated window through a temporary elevated
+test helper, because Windows blocks normal input to elevated windows):
+* Write screen: IMAGE "haos-synth-usb.img - Local file - 18.0 MiB - SHA256 6288edfdf0c8...",
+  HOME ASSISTANT OS "Home Assistant OS 18.4 - Offline - no network needed - 513.9 MiB - SHA256
+  6923ed740751...", USB STICK "SanDisk Cruzer Force - USB - 8 GB" (with E: before the erase, "No
+  drive letter" on the re-test after the stick already held the offline layout), warning "This
+  erases the stick".
+* First run: a synthetic image with an invalid GPT header size showed the error notice; its heading
+  said "The USB stick is too small" although the image was the problem; heading changed to "The
+  offline installer can't be written" (code change; not rendered again after the change, because
+  the re-run with the valid image showed no error notice).
+* Confirm dialog "Erase drive and create?" with Model / Size / Offline rows. First version drew the
+  warning paragraph height twice, pushing the Offline row into the Cancel / Erase and create
+  buttons; fixed. Re-checked: rows and buttons no longer overlap.
+* Progress screen "Writing the offline installer USB": stage 1 Writing 8.0 MiB / 18.0 MiB (44%),
+  stages 1-2 green, stage 3 "Offline image" with "Writing Home Assistant OS... 60.0 MiB / 513.9 MiB
+  (12%)", 212.0 MiB (41%), 420.0 MiB (82%), then "Checking Home Assistant OS... 288.0 MiB / 513.9
+  MiB (56%)", then Done.
+* Done screen: "Installer USB is ready!" and next step 3 "The installer erases the PC's disk, copies
+  Home Assistant OS 18.4 from the stick (no network needed), writes it and reboots. Open
+  homeassistant.local:8123 a few minutes later."
+
+Independent checks after the write (not the tool's own read-back):
+$ Get-Partition -DiskNumber 2 | Select PartitionNumber,DriveLetter,Offset,Size,Type,Guid,IsSystem
+PartitionNumber DriveLetter   Offset      Size Type    Guid                                   IsSystem
+--------------- -----------   ------      ---- ----    ----                                   --------
+              1           \0  1048576  16777216 System  {22222222-2222-2222-2222-222222222222}    False
+              2           \0 17825792 538968064 Unknown {48414f53-4f46-464c-494e-450000000001}    False
+Get-Disk: disk 2 SanDisk Cruzer Force GPT 8004304896 USB IsBoot False IsSystem False; disk 1 still
+INTEL SSDPEKKW128G8 GPT NVMe IsBoot True IsSystem True (untouched); disk 0 unchanged.
+
+Raw read of \\.\PhysicalDrive2 (read-only PowerShell script run elevated):
+MBR sig: 55 aa
+Primary GPT sig: 'EFI PART' rev=10000 size=92 backupLba=15633407 lastUsable=15633374 entriesCrc=022538d1
+Header CRC stored=e4922703 computed=e4922703 ok=True; Entries CRC stored=022538d1 computed=022538d1 ok=True
+Entry 1: type=c12a7328-f81f-11d2-ba4b-00a0c93ec93b unique=22222222-2222-2222-2222-222222222222 first=2048 last=34815 name='HAOSINSTALL'
+Entry 2: type=0fc63daf-8483-4772-8e79-3d69d8477de4 unique=48414f53-4f46-464c-494e-450000000001 first=34816 last=1087487 name='HAOSOFFLINE'
+Backup GPT sig: 'EFI PART' currentLba=15633407 backupLba=1 entryLba=15633375 entriesCrc=022538d1 computed=022538d1 ok=True headerCrcOk=True
+Backup entry2: name='HAOSOFFLINE' first=34816 last=1087487
+ESP boot sig: 55 aa, label='HAOSINSTALL'
+Offline header: magic='HAOSOFF1' payloadLen=538830908 version='18.4' sha256=6923ed7407511dc37119a00199575411d93f144fe83f276e7b595fe04acb561c
+Payload readback sha256=6923ed7407511dc37119a00199575411d93f144fe83f276e7b595fe04acb561c matchesHeader=True
+
+Not tested by this run: writing the real Buildroot-built haos-installer-x86_64-usb.img from
+Windows (a synthetic image was used); booting the stick and the Linux installer's offline path
+(GPT lookup, payload copy to RAM, offline install); the tool's own download of the Home Assistant
+OS image; the Restart as administrator button (Start-Process elevated was used instead).

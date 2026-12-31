@@ -1,0 +1,444 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # -------------------------------------------------------------------------
+  # 1. Rust unit tests on the host + the static musl binary
+  # -------------------------------------------------------------------------
+  rust:
+    name: Rust tests and static musl binary
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install toolchain pieces
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends musl-tools file binutils
+          rustup target add x86_64-unknown-linux-musl
+
+      - name: Unit tests (host, including the Linux code paths)
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          (cd installer && cargo test --locked --verbose) 2>&1 | tee ci-logs/unit-tests.log
+
+      - name: Build the static x86_64-unknown-linux-musl binary
+        run: |
+          set -eo pipefail
+          mkdir -p ci-logs
+          bash scripts/build-rust.sh 2>&1 | tee ci-logs/build-rust.log
+          BIN=installer/target/x86_64-unknown-linux-musl/release/haos-installer
+          file "$BIN" | tee -a ci-logs/build-rust.log
+          file "$BIN" > ci-logs/file-bin.txt
+          grep -q "statically linked" ci-logs/file-bin.txt
+          readelf -l "$BIN" > ci-logs/readelf-bin.txt
+          if grep -q INTERP ci-logs/readelf-bin.txt; then
+            echo "error: the binary requests a dynamic loader" >&2
+            exit 1
+          fi
+          size "$BIN" | tee -a ci-logs/build-rust.log
+          "$BIN" --version | tee -a ci-logs/build-rust.log
+          "$BIN" --help > /dev/null
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: haos-installer-bin
+          path: installer/target/x86_64-unknown-linux-musl/release/haos-installer
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: logs-rust
+          path: ci-logs/
+          if-no-files-found: error
+          retention-days: 14
+
+  # -------------------------------------------------------------------------
+  # 2. Offline --image install to a loop device (no QEMU, no network)
+  # -------------------------------------------------------------------------
+  loop-offline:
+    name: Offline --image install to a loop device
+    runs-on: ubuntu-24.04
+    needs: [rust]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xz-utils fdisk util-linux coreutils
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: haos-installer-bin
+          path: installer/target/x86_64-unknown-linux-musl/release
+
+      - name: Offline --image install (fake HAOS image, --no-reboot)
+        run: |
+          set -euo pipefail
+          mkdir -p ci-logs build
+          chmod +x installer/target/x86_64-unknown-linux-musl/release/haos-installer
+          BIN=installer/target/x86_64-unknown-linux-musl/release/haos-installer
+          bash scripts/make-test-image.sh build/test-image 99.0 2>&1 | tee ci-logs/loop-test.log
+          IMG=build/test-image/haos_generic-x86-64-99.0.img.xz
+          truncate -s 40G build/loop-disk.img
+          LOOP="$(sudo losetup --show --find --partscan build/loop-disk.img)"
+          echo "loop device under test: $LOOP" | tee -a ci-logs/loop-test.log
+          cleanup() { sudo losetup -d "$LOOP" 2>/dev/null || true; }
+          trap cleanup EXIT
+          set -o pipefail
+          sudo "$BIN" --image "$IMG" --target "$LOOP" --no-reboot 2>&1 | tee -a ci-logs/loop-test.log
+          grep -q "HAOS-INSTALLER: RESULT=SUCCESS" ci-logs/loop-test.log
+          # Independent check: the first 64 MiB of the loop device must be the
+          # decompressed fake image byte for byte.
+          GOT="$(sudo dd if="$LOOP" bs=1M count=64 status=none | sha256sum | cut -d' ' -f1)"
+          WANT="$(xz -dc "$IMG" | sha256sum | cut -d' ' -f1)"
+          echo "loop device sha256: $GOT" | tee -a ci-logs/loop-test.log
+          echo "expected image sha256: $WANT" | tee -a ci-logs/loop-test.log
+          [ "$GOT" = "$WANT" ] || { echo "error: loop device content differs from the image" >&2; exit 1; }
+          # The HAOS GPT must be visible on the loop device.
+          sudo sfdisk -d "$LOOP" > build/loop-gpt.txt
+          tee -a ci-logs/loop-test.log < build/loop-gpt.txt
+          grep -q 'name="hassos-boot"' build/loop-gpt.txt
+          grep -q 'name="hassos-data"' build/loop-gpt.txt
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logs-loop-offline
+          path: ci-logs/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # -------------------------------------------------------------------------
+  # 3. Buildroot: toolchain, Linux 6.18.33, initramfs, GRUB 2.12
+  # -------------------------------------------------------------------------
+  buildroot:
+    name: Buildroot image (kernel, initramfs, GRUB)
+    runs-on: ubuntu-24.04
+    needs: [rust]
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: haos-installer-bin
+          path: installer/target/x86_64-unknown-linux-musl/release
+
+      - name: Make the installer binary executable
+        run: chmod +x installer/target/x86_64-unknown-linux-musl/release/haos-installer
+
+      - name: Install Buildroot host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bison flex gawk gettext libncurses-dev libssl-dev \
+            libelf-dev bc rsync unzip zip cpio wget curl file perl python3 \
+            patch tar bzip2 ca-certificates
+
+      - name: Cache Buildroot downloads
+        uses: actions/cache@v6
+        with:
+          path: build/dl
+          key: buildroot-dl-2026.02.3-${{ hashFiles('buildroot/br2-external/configs/haos_installer_x86_64_defconfig', 'buildroot/br2-external/board/haos-installer/kernel.config') }}
+          restore-keys: |
+            buildroot-dl-2026.02.3-
+
+      - name: Build Buildroot 2026.02.3 with the br2-external tree
+        run: |
+          set -eo pipefail
+          mkdir -p ci-logs
+          JOBS="$(nproc)" bash scripts/build-buildroot.sh 2>&1 | tee ci-logs/build-buildroot.log
+
+      - name: Check the Buildroot artifacts
+        run: |
+          set -eo pipefail
+          I=build/br-output/images
+          {
+            ls -l "$I/bzImage" "$I/rootfs.cpio.gz" "$I/efi-part/EFI/BOOT/bootx64.efi"
+            file "$I/bzImage" "$I/rootfs.cpio.gz" "$I/efi-part/EFI/BOOT/bootx64.efi"
+            gzip -t "$I/rootfs.cpio.gz"
+            gzip -dc "$I/rootfs.cpio.gz" | cpio -t 2>/dev/null | grep -E '^\./(usr/bin/haos-installer|etc/inittab|etc/init.d/rcS|usr/share/udhcpc/default.script|sbin/init|usr/sbin/efibootmgr|lib/firmware/rtl_nic/)'
+            grep -E '^(BR2_x86_x86_64|BR2_TOOLCHAIN_BUILDROOT_MUSL|BR2_KERNEL_HEADERS_AS_KERNEL|BR2_INIT_BUSYBOX|BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_MDEV|BR2_PACKAGE_HAOS_INSTALLER|BR2_PACKAGE_EFIBOOTMGR|BR2_TARGET_GRUB2|BR2_TARGET_GRUB2_X86_64_EFI|BR2_TARGET_ROOTFS_CPIO|BR2_DOWNLOAD_FORCE_CHECK_HASHES|BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE)=' build/br-output/.config
+            # The built-in installer in the initramfs must be the static binary.
+            mkdir -p build/initramfs-check
+            cd build/initramfs-check
+            gzip -dc "$OLDPWD/$I/rootfs.cpio.gz" | cpio -id --quiet './usr/bin/haos-installer'
+            file usr/bin/haos-installer
+            file usr/bin/haos-installer > ../file-installer-in-rootfs.txt
+            grep -q "statically linked" ../file-installer-in-rootfs.txt
+          } 2>&1 | tee ci-logs/buildroot-artifacts.log
+          # Kernel options the installer depends on must be built in (no modules).
+          KCFG=""
+          for c in build/br-output/build/linux-*/.config; do
+            if [ -f "$c" ]; then KCFG="$c"; break; fi
+          done
+          [ -n "$KCFG" ] || { echo "error: kernel .config not found under build/br-output/build/" >&2; exit 1; }
+          for opt in CONFIG_BLK_DEV_NVME CONFIG_SATA_AHCI CONFIG_USB_STORAGE CONFIG_USB_UAS \
+            CONFIG_VIRTIO_BLK CONFIG_VIRTIO_NET CONFIG_E1000 CONFIG_E1000E CONFIG_IGB CONFIG_IGC \
+            CONFIG_IXGBE CONFIG_R8169 CONFIG_USB_RTL8152 CONFIG_FB_EFI CONFIG_FRAMEBUFFER_CONSOLE \
+            CONFIG_EFIVAR_FS CONFIG_EFI_PARTITION CONFIG_RD_GZIP CONFIG_TMPFS; do
+            grep -qx "$opt=y" "$KCFG" || { echo "error: $opt is not built in" >&2; exit 1; }
+          done
+          grep -qx "# CONFIG_MODULES is not set" "$KCFG"
+          for opt in CONFIG_DRM CONFIG_SOUND CONFIG_WLAN CONFIG_CFG80211; do
+            if grep -q "^$opt=" "$KCFG"; then echo "error: $opt should be disabled" >&2; exit 1; fi
+          done
+          echo "kernel config check OK ($KCFG)"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: buildroot-images
+          path: build/br-output/images
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logs-buildroot
+          path: |
+            ci-logs/
+            build/br-output/.config
+          if-no-files-found: warn
+          retention-days: 14
+
+  # -------------------------------------------------------------------------
+  # 4. ISO + USB image from the shared artifacts, with SHA256SUMS
+  # -------------------------------------------------------------------------
+  media:
+    name: ISO and USB image
+    runs-on: ubuntu-24.04
+    needs: [buildroot]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: buildroot-images
+          path: build/br-output/images
+
+      - name: Install media tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xorriso mtools dosfstools fdisk util-linux gzip coreutils
+
+      - name: Assemble the ISO, the USB image and SHA256SUMS
+        run: |
+          set -eo pipefail
+          mkdir -p ci-logs
+          bash scripts/make-media.sh --images build/br-output/images --out dist 2>&1 | tee ci-logs/make-media.log
+          (cd dist && sha256sum -c SHA256SUMS) 2>&1 | tee -a ci-logs/make-media.log
+
+      - name: Collect media information
+        run: |
+          set -eo pipefail
+          ISO=dist/haos-installer-x86_64.iso
+          USB=dist/haos-installer-x86_64-usb.img
+          {
+            ls -l dist
+            cat dist/SHA256SUMS
+            # --- ISO: El Torito EFI boot entry, volume label, ISO root files
+            xorriso -indev "$ISO" -report_el_torito plain -report_system_area plain
+            xorriso -indev "$ISO" -pvd_info
+            xorriso -indev "$ISO" -find /boot -exec lsdl
+            # --- USB image: GPT, one ESP at sector 2048 named HAOSINSTALL
+            sfdisk -d "$USB"
+            dd if="$USB" bs=512 skip=2048 count=4 status=none | strings
+          } 2>&1 | tee ci-logs/media-check.log
+          sfdisk -d "$USB" > ci-logs/usb.sfdisk.txt
+          xorriso -indev "$ISO" -report_el_torito plain 2>&1 | tee ci-logs/el-torito-report.txt > /dev/null
+          dd if="$USB" bs=512 skip=2048 count=4 status=none > ci-logs/esp-head.bin
+
+      - name: Assert media properties
+        run: |
+          set -euo pipefail
+          LOG=ci-logs/media-check.log
+          # ISO: El Torito EFI entry whose recorded load size is non-zero and
+          # within the 16-bit limit (columns: ... Hdpt Ldsiz LBA).
+          grep -q "El Torito boot img" "$LOG"
+          grep -q "El Torito boot img.*UEFI" "$LOG"
+          if grep -q "exceeds 65535" "$LOG"; then
+            echo "error: the El Torito EFI boot image is larger than 65535 sectors" >&2
+            exit 1
+          fi
+          awk '/El Torito boot img/ && /UEFI/ { n = $(NF-1) + 0; if (n > 0 && n <= 65535) ok = 1 } END { exit(ok ? 0 : 1) }' ci-logs/el-torito-report.txt
+          grep -q "boot/esp.img" ci-logs/el-torito-report.txt
+          grep -q "Volume Id    : HAOSINSTALL" "$LOG"
+          grep -q "rootfs.cpio.gz" "$LOG"
+          grep -q "bzImage" "$LOG"
+          # USB image: GPT with one ESP at sector 2048, name HAOSINSTALL.
+          grep -q 'start=2048' ci-logs/usb.sfdisk.txt
+          grep -qi 'type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B' ci-logs/usb.sfdisk.txt
+          grep -q 'name="HAOSINSTALL"' ci-logs/usb.sfdisk.txt
+          # The FAT32 ESP inside the USB image carries the HAOSINSTALL label.
+          grep -a -q 'HAOSINSTALL' ci-logs/esp-head.bin
+          grep -a -q 'FAT32' ci-logs/esp-head.bin
+          echo "media validation OK"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: media
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logs-media
+          path: ci-logs/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # -------------------------------------------------------------------------
+  # 5. QEMU/OVMF smoke tests: NVMe + SATA, virtio-net + e1000, DHCP/HTTPS,
+  #    full unattended install, two-disk guard, dry run
+  # -------------------------------------------------------------------------
+  qemu:
+    name: QEMU/OVMF smoke tests
+    runs-on: ubuntu-24.04
+    needs: [media]
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: buildroot-images
+          path: build/br-output/images
+
+      - name: Install QEMU, OVMF and media tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qemu-system-x86 qemu-utils ovmf xorriso mtools dosfstools fdisk util-linux gzip coreutils
+
+      - name: Run the QEMU scenarios
+        run: |
+          set -eo pipefail
+          mkdir -p ci-logs
+          bash scripts/qemu-smoke-test.sh --images build/br-output/images 2>&1 | tee ci-logs/qemu-smoke-test.log
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: qemu-serial-logs
+          path: |
+            ci-logs/
+            build/qemu-smoke/logs/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # -------------------------------------------------------------------------
+  # 6. Windows creator tool: unit tests, release exe, CLI smoke test
+  # -------------------------------------------------------------------------
+  windows:
+    name: Windows creator tool (tests and release exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Unit tests
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p ci-logs
+          (cd windows && cargo test --locked --verbose) 2>&1 | tee ci-logs/windows-creator-tests.log
+
+      - name: Build the release exe
+        shell: bash
+        run: |
+          set -eo pipefail
+          (cd windows && cargo build --release --locked) 2>&1 | tee ci-logs/windows-creator-build.log
+          ls -l windows/target/release/haos-unattended-creator.exe | tee -a ci-logs/windows-creator-build.log
+
+      - name: CLI smoke test (version, help, drive list, self-test)
+        shell: bash
+        run: |
+          set -eo pipefail
+          cd windows
+          cargo run --quiet --locked -- --version | tee -a ../ci-logs/windows-creator-cli.log
+          cargo run --quiet --locked -- --help > /dev/null
+          cargo run --quiet --locked -- --list-drives | tee -a ../ci-logs/windows-creator-cli.log
+          cargo run --quiet --locked -- --self-test | tee -a ../ci-logs/windows-creator-cli.log
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: haos-unattended-creator-windows
+          path: windows/target/release/haos-unattended-creator.exe
+          if-no-files-found: error
+          retention-days: 7
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logs-windows-creator
+          path: ci-logs/
+          if-no-files-found: warn
+          retention-days: 14
+
+  # -------------------------------------------------------------------------
+  # 7. Release assets on tags v*
+  # -------------------------------------------------------------------------
+  release:
+    name: Release assets
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    needs: [media, loop-offline, qemu, windows]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: media
+          path: dist
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: haos-installer-bin
+          path: release-bin
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: haos-unattended-creator-windows
+          path: release-bin-creator
+
+      - name: List release assets
+        run: ls -l dist release-bin release-bin-creator
+
+      - name: Publish the GitHub release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            dist/haos-installer-x86_64.iso
+            dist/haos-installer-x86_64-usb.img
+            dist/bzImage
+            dist/rootfs.cpio.gz
+            dist/BOOTX64.EFI
+            dist/grub.cfg
+            dist/SHA256SUMS
+            release-bin/haos-installer
+            release-bin-creator/haos-unattended-creator.exe
+          generate_release_notes: true
