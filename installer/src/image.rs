@@ -49,6 +49,12 @@ pub struct WriteStats {
 /// produce a disk that boots nothing, and that must fail before any erase.
 /// Returns the version.
 pub fn verify_image_name(path: &Path) -> Result<String, String> {
+    // A path that ends in a separator names a directory, not an image file.
+    // `file_name()` drops the trailing separator, so check it explicitly.
+    let raw = path.as_os_str().to_string_lossy();
+    if raw.ends_with('/') || (cfg!(windows) && raw.ends_with('\\')) {
+        return Err(format!("{raw}: not a file name"));
+    }
     let name = path
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -353,7 +359,7 @@ mod tests {
         assert!(verify_image_name(Path::new("haos_generic-x86-64.img.xz")).is_err());
         assert!(verify_image_name(Path::new("random.img.xz")).is_err());
         assert!(verify_image_name(Path::new("haos_generic-x86-64-18.4-beta.img.xz")).is_err());
-        assert!(verify_image_name(Path::new("haos_generic-x86-64-18.4.img.xz/")).is_err() || cfg!(windows));
+        assert!(verify_image_name(Path::new("haos_generic-x86-64-18.4.img.xz/")).is_err());
     }
 
     fn write_xz(path: &Path, raw: &[u8]) {
