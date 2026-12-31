@@ -177,12 +177,25 @@ jobs:
             ls -l "$I/bzImage" "$I/rootfs.cpio.gz" "$I/efi-part/EFI/BOOT/bootx64.efi"
             file "$I/bzImage" "$I/rootfs.cpio.gz" "$I/efi-part/EFI/BOOT/bootx64.efi"
             gzip -t "$I/rootfs.cpio.gz"
-            gzip -dc "$I/rootfs.cpio.gz" | cpio -t 2>/dev/null | grep -E '^\./(usr/bin/haos-installer|etc/inittab|etc/init.d/rcS|usr/share/udhcpc/default.script|sbin/init|usr/sbin/efibootmgr|lib/firmware/rtl_nic/)'
+            # GNU cpio lists names without the leading "./" that the archive
+            # was built from ("find . | cpio -o"), so accept both forms.
+            gzip -dc "$I/rootfs.cpio.gz" | cpio -t 2>/dev/null | LC_ALL=C sort > build/initramfs.list
+            echo "initramfs entries: $(wc -l < build/initramfs.list)"
+            for p in usr/bin/haos-installer etc/inittab etc/init.d/rcS \
+              usr/share/udhcpc/default.script sbin/init usr/sbin/efibootmgr \
+              lib/firmware/rtl_nic/; do
+              if grep -qE "^(\./)?${p}" build/initramfs.list; then
+                echo "initramfs OK: $p"
+              else
+                echo "initramfs MISSING: $p" >&2
+                exit 1
+              fi
+            done
             grep -E '^(BR2_x86_x86_64|BR2_TOOLCHAIN_BUILDROOT_MUSL|BR2_KERNEL_HEADERS_AS_KERNEL|BR2_INIT_BUSYBOX|BR2_ROOTFS_DEVICE_CREATION_DYNAMIC_MDEV|BR2_PACKAGE_HAOS_INSTALLER|BR2_PACKAGE_EFIBOOTMGR|BR2_TARGET_GRUB2|BR2_TARGET_GRUB2_X86_64_EFI|BR2_TARGET_ROOTFS_CPIO|BR2_DOWNLOAD_FORCE_CHECK_HASHES|BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE)=' build/br-output/.config
             # The built-in installer in the initramfs must be the static binary.
             mkdir -p build/initramfs-check
             cd build/initramfs-check
-            gzip -dc "$OLDPWD/$I/rootfs.cpio.gz" | cpio -id --quiet './usr/bin/haos-installer'
+            gzip -dc "$OLDPWD/$I/rootfs.cpio.gz" | cpio -id --quiet 'usr/bin/haos-installer'
             file usr/bin/haos-installer
             file usr/bin/haos-installer > ../file-installer-in-rootfs.txt
             grep -qE "statically linked|static-pie linked" ../file-installer-in-rootfs.txt
@@ -199,7 +212,7 @@ jobs:
             CONFIG_EFIVAR_FS CONFIG_EFI_PARTITION CONFIG_RD_GZIP CONFIG_TMPFS; do
             grep -qx "$opt=y" "$KCFG" || { echo "error: $opt is not built in" >&2; exit 1; }
           done
-          grep -qx "# CONFIG_MODULES is not set" "$KCFG"
+          grep -qx "# CONFIG_MODULES is not set" "$KCFG" || { echo "error: kernel modules are enabled" >&2; exit 1; }
           for opt in CONFIG_DRM CONFIG_SOUND CONFIG_WLAN CONFIG_CFG80211; do
             if grep -q "^$opt=" "$KCFG"; then echo "error: $opt should be disabled" >&2; exit 1; fi
           done
